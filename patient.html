@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>病人驗證系統</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial, Helvetica, sans-serif;
+    background:linear-gradient(135deg,#d4fc79,#96e6a1);
+}
+
+.container{
+    width:460px;
+    margin:35px auto;
+    background:white;
+    border-radius:18px;
+    padding:30px;
+    box-shadow:0 10px 25px rgba(0,0,0,.2);
+    text-align:center;
+}
+
+h1{
+    color:#198754;
+    margin-bottom:20px;
+}
+
+video{
+    width:320px;
+    border-radius:15px;
+    border:3px solid #198754;
+}
+
+#status{
+    font-size:22px;
+    font-weight:bold;
+    margin:18px 0;
+}
+
+#otpBox{
+    display:none;
+    background:#f8f9fa;
+    border:2px dashed #0d6efd;
+    padding:12px;
+    border-radius:12px;
+    font-size:24px;
+    font-weight:bold;
+    color:#0d6efd;
+    margin-top:15px;
+}
+
+#timer{
+    color:#dc3545;
+    margin-top:8px;
+    font-size:18px;
+}
+
+input{
+    width:180px;
+    padding:10px;
+    font-size:16px;
+    border-radius:8px;
+    border:1px solid #ccc;
+    margin-top:10px;
+}
+
+button{
+    padding:11px 18px;
+    border:none;
+    border-radius:8px;
+    color:white;
+    cursor:pointer;
+    margin:6px;
+    font-size:16px;
+}
+
+.scan{background:#198754;}
+.send{background:#0d6efd;}
+.verify{background:#6f42c1;}
+.back{background:#6c757d;}
+
+hr{
+    margin:28px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🧑 病人驗證</h1>
+
+<video id="video" autoplay></video>
+
+<p id="status">📷 等待臉部辨識</p>
+
+<button class="scan" onclick="startScan()">開始掃描</button>
+
+<hr>
+
+<h2>🔐 OTP 驗證</h2>
+
+<button class="send" onclick="sendOTP()">取得驗證碼</button>
+
+<div id="otpBox"></div>
+<div id="timer"></div>
+
+<br><br>
+
+<input type="text" id="otp" placeholder="輸入OTP">
+
+<button class="verify" onclick="verifyOTP()">驗證OTP</button>
+
+<hr>
+
+<button class="back" onclick="backDoctor()">返回醫生畫面</button>
+
+</div>
+
+<script>
+
+let countdown;
+let seconds = 60;
+
+// 開啟鏡頭
+navigator.mediaDevices.getUserMedia({video:true})
+.then(stream=>{
+    document.getElementById("video").srcObject = stream;
+})
+.catch(err=>{
+    console.log("鏡頭錯誤:",err);
+});
+
+// 臉部辨識模擬
+function startScan(){
+
+    document.getElementById("status").innerText =
+    "🔍 臉部辨識中...";
+
+    setTimeout(()=>{
+
+        document.getElementById("status").innerText =
+        "✅ 臉部辨識成功";
+
+        localStorage.setItem("face","ok");
+
+    },2000);
+
+}
+
+// 取得OTP
+function sendOTP(){
+
+    fetch("http://127.0.0.1:5000/send_otp")
+
+    .then(res=>res.json())
+
+    .then(data=>{
+
+        console.log("OTP回傳:",data);
+
+        document.getElementById("otpBox").style.display =
+        "block";
+
+        document.getElementById("otpBox").innerText =
+        "驗證碼：" + data.code;
+
+        startTimer();
+
+    })
+
+    .catch(err=>{
+
+        console.error("取得OTP失敗:",err);
+
+        alert("無法取得OTP");
+
+    });
+
+}
+
+// 倒數
+function startTimer(){
+
+    clearInterval(countdown);
+
+    seconds = 60;
+
+    countdown = setInterval(()=>{
+
+        document.getElementById("timer").innerText =
+        "⏰ 剩餘時間：" + seconds + " 秒";
+
+        seconds--;
+
+        if(seconds < 0){
+
+            clearInterval(countdown);
+
+            document.getElementById("otpBox").innerText =
+            "❌ 驗證碼已失效";
+
+            document.getElementById("timer").innerText="";
+
+        }
+
+    },1000);
+
+}
+
+// 驗證OTP
+function verifyOTP(){
+
+    let code =
+    document.getElementById("otp").value;
+
+    console.log("送出的OTP:",code);
+
+    fetch("http://127.0.0.1:5000/verify_otp",{
+
+        method:"POST",
+
+        headers:{
+            "Content-Type":"application/json"
+        },
+
+        body:JSON.stringify({
+            otp:code
+        })
+
+    })
+
+    .then(res=>res.json())
+
+    .then(data=>{
+
+        console.log("後端回傳:",data);
+
+        if(seconds < 0){
+
+            alert("OTP已過期");
+
+            return;
+        }
+
+        if(localStorage.getItem("face")!=="ok"){
+
+            alert("請先完成臉部辨識");
+
+            return;
+        }
+
+        if(data.status==="success"){
+
+            alert("驗證成功");
+
+            document.getElementById("status").innerText =
+            "✅ 雙重驗證成功";
+
+            localStorage.setItem(
+                "verified",
+                "success"
+            );
+
+        }
+        else{
+
+            alert("驗證失敗");
+
+            document.getElementById("status").innerText =
+            "❌ OTP錯誤";
+
+            localStorage.setItem(
+                "verified",
+                "fail"
+            );
+
+        }
+
+    })
+
+    .catch(err=>{
+
+        console.error("錯誤:",err);
+
+        alert("驗證發生錯誤");
+
+    });
+
+}
+
+// 返回醫生頁
+function backDoctor(){
+
+    window.location.href="doctor.html";
+
+}
+
+</script>
+
+</body>
+</html>
